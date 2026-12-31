@@ -2336,6 +2336,7 @@ function state(d,T){const hp={},sh={},hit={},st={};d.units.forEach(u=>{hp[u.id]=
   return {hp,sh,hit,st};}
 const manaOf=(d,T)=>{let m=d.mana*10000;d.casts.forEach(c=>{if(c.s<=T)m-=COST[keyOf(c)];});const l=d.casts.filter(c=>c.s<=T).pop(),fr=(l?l.e:0)+5;for(let t=2;t<=T;t+=2)m+=t>fr?160:50;return clamp(m/10000);};
 /* shared parts: cast bars, buttons, frames */
+const GCDS=1.5; // the global cooldown, in seconds: every animation spaces its casts by it
 const castHtml=(k,l)=>`<div class="cb ${k}"><div class="l"><span>${l}</span><span></span></div><div class="b"><i></i></div></div>`;
 const barHtml=sl=>`<div class="ab">${sl.map(k=>`<div class="sl" data-k="${k}"><span class="k">${ic(SLOT[k][0])}<i></i></span>${SLOT[k][1]}</div>`).join('')}</div>`;
 const frHtml=(u,ag)=>`<div class="fr${u.tank?' tank':''}${ag?' ag':''}" data-u="${u.id}" style="--c:${u.c}"><i class="fl"></i><i class="fs"></i><i class="fi"></i><i class="fo"></i><span class="fn"><b>${u.n}</b><em></em><span class="ft"></span></span><i class="q tl${ag?' on':''}" data-l="has aggro"></i><i class="q tr"></i><i class="q br" data-l="Inspiration"></i><i class="q ml" data-l="Shield"></i></div>`;
@@ -2376,8 +2377,8 @@ function mount(el,key){const d=SC[key];if(!d.ready)prep(d);if(el._p)PLAY_.splice
       setC(e.ml,'q ml'+(S.sh[u.id]>0?' on'+(T-S.st[u.id]<1.4?' say':''):''));
       if(d.aggro===u.id){const a=T>=(d.from||0);e.f.classList.toggle('ag',a);setC(e.tl,'q tl'+(a?' on':'')+(a&&T-(d.from||0)<1.8?' say':''));}
       if(d.buff)e.f.classList.toggle('pi',d.buff[1]===u.id&&T>=d.buff[0]);});
-    const k=c?keyOf(c):null;if(c)setCast(you,c.sp,SPN[c.sp]+(c.r?' R'+c.r:''),'on '+(c.u==='group'?'your group':d.ui[c.u].n),c.e>c.s?(T-c.s)/(c.e-c.s):1);else setCast(you,'',d.idle?d.idle(T):'Ready','',0);
-    const lc=d.casts.filter(c=>c.s<=T&&c.sp!=='pi').pop();setBar(ab,k,lc?(T-lc.s)/1.5:null);
+    const k=c?keyOf(c):null;if(c)setCast(you,c.sp,SPN[c.sp]+(c.r?' R'+c.r:''),'on '+(c.u==='group'?'your group':d.ui[c.u].n),c.e>c.s?(T-c.s)/(c.e-c.s):1);
+    const lc=d.casts.filter(c=>c.s<=T&&c.sp!=='pi').pop(),left=lc?lc.s+GCDS-T:0;if(!c)setCast(you,'',d.idle?d.idle(T):left>.05?'Global cooldown':'Ready',left>.05&&!d.idle?left.toFixed(1)+' s':'',0);setBar(ab,k,lc?(T-lc.s)/GCDS:null);
     if(oth){const x=o[0];setCast(oth,'',d.who,x?(x.sp||'Flash Heal')+' on '+d.ui[x.u].n:'waiting',x?(T-x.s)/(x.e-x.s):0);}
     const mv=manaOf(d,T);man.querySelector('.b i').style.width=(mv*100).toFixed(1)+'%';setT(man.querySelector('.l span:last-child'),Math.round(mv*100)+'%');
     const cu0=d.cur;let i=cu0.findIndex(x=>x[0]>T),z;if(i<0)z=pos(cu0[cu0.length-1][1]);else if(i===0)z=pos(cu0[0][1]);else{const a=pos(cu0[i-1][1]),b=pos(cu0[i][1]),e=ease((T-cu0[i][0]+.4)/.4);z=[a[0]+(b[0]-a[0])*e,a[1]+(b[1]-a[1])*e-Math.sin(e*Math.PI)*8];}
@@ -2423,15 +2424,15 @@ function assign(root){const home=root.dataset.as==='home',grid=root.querySelecto
       const mine=ME.g===g,btn=!G.p?'':home?(mine?`<a class="btn wh s" href="#macros">Your macros</a><a class="btn ln s" href="#talents">Your talents</a>`:`<button type="button" class="btn wh s" data-mine>This is my group</button>`):(mine?'':`<button type="button" class="btn wh s" data-mine>This is my group</button>`);
       pan.innerHTML=`<div class="as-h"><h2>${G.t}</h2>${G.sp?`<span class="ph">${G.sp}</span>`:''}</div><dl>${G.l.map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>${G.p?`<div class="stk" style="gap:12px">${castHtml('you','')}${barHtml(['fh1','fh7',G.rk?'renew4':'renew','poh','pws','gh1'])}</div>`:`<div class="stk" style="gap:12px">${g===7?castHtml('you','')+barHtml(['pws','fh1','fh7']):''}</div>`}<div class="row">${btn}</div>`;
       p.cb=pan.querySelector('.cb');p.ab=pan.querySelector('.ab');sig='';p.draw();},
-    // Renews go out one per 0.6 s here: a global cooldown is 1.5 s, so this plays at 2.5x speed
-    draw(){const G=GRP[g];if(!G)return;const S=.6,k=Math.floor((p.T-.5)/S),n=G.r.length;
+    // one Renew per global cooldown, in real time
+    draw(){const G=GRP[g];if(!G)return;const S=GCDS,k=Math.floor((p.T-.5)/S),n=G.r.length;
       G.r.forEach(([a,b],i)=>{const q=cell(a,b).querySelector('.q');if(i<=k&&!q.classList.contains('on'))q.className='q tr on';});
       if(!p.cb)return;
       if(n){const i=k>=0&&k<n?k:-1;if(i>=0)setCast(p.cb,'renew','Renew R'+(G.rk||6),`on the ${cn(...G.r[i])}${G.r[i][0]===g||G.h.length>1?'':' in group 1'}`,1);else setCast(p.cb,'',k>=n?'Renews are rolling':'Before the pull','',0);
-        setBar(p.ab,i>=0?(G.rk?'renew4':'renew'):null,i>=0?((p.T-.5)%S)/S:null);}
+        const at=(p.T-.5)%S;setBar(p.ab,i>=0&&at<.45?(G.rk?'renew4':'renew'):null,i>=0?at/S:null);}
       else if(g===7){const t=p.T%5,c=t>.6&&t<1.1?['pws','Power Word: Shield R10','on a Mage',1,'pws']:t>2.1&&t<3.6?['fh','Flash Heal R1','on a Warlock',(t-2.1)/1.5,'fh1']:null;
-        if(c)setCast(p.cb,c[0],c[1],c[2],c[3]);else setCast(p.cb,'','From another group','',0);setBar(p.ab,c?c[4]:null,t>.6&&t<2.1?(t-.6)/1.5:t>2.1&&t<3.6?(t-2.1)/1.5:null);}},
-    tick(dt){p.T+=dt;const G=GRP[g],end=.5+.6*G.r.length+(G.r.length?2.4:5);
+        if(c)setCast(p.cb,c[0],c[1],c[2],c[3]);else setCast(p.cb,'','From another group','',0);setBar(p.ab,c?c[4]:null,t>.6&&t<2.1?(t-.6)/GCDS:t>2.1&&t<3.6?(t-2.1)/GCDS:null);}},
+    tick(dt){p.T+=dt;const G=GRP[g],end=.5+GCDS*G.r.length+(G.r.length?2:5);
       if(p.T>end){if(!picked&&home){p.set({2:3,3:4,4:5,5:6,6:8,8:2}[g]||2);return;}p.T=0;if(G.r.length)G.r.forEach(([a,b])=>cell(a,b).querySelector('.q').className='q tr');}
       p.draw();}};
   p.show=p.draw;
@@ -2584,7 +2585,7 @@ $('mw-ctl').innerHTML=ctlHtml(CAPS,DUR,'Mana walking timeline');
 const p={el:$('mw'),T:0,dur:DUR,caps:CAPS,show(){st.load();p.draw();},draw(){const T=p.T,com=T<END,f=(T-END)%CYC,off=com||T>=12.05,lt=TICKS.filter(x=>T>=x).pop(),age=lt!=null?T-lt:9,dr=drinks(T),mv=moving(T);
   bar.firstElementChild.style.width=(off?0:f/CYC*100)+'%';bar.classList.toggle('fl',age<.25);setT($('mw-tt'),com?'in combat':T>=12.05?'stopped':f.toFixed(1)+' s of 2.0 s');
   keys.forEach(k=>k.classList.toggle('on',k.dataset.key==='w'?mv:dr));const c=CASTM.find(c=>T>=c.s&&T<(c.e||c.s+.6)),lc=CASTM.filter(c=>c.s<=T).pop(),m=mana(T);
-  A.forEach((a,i)=>{if(c)setCast(a.c,c.sp,SPN[c.sp]+' R'+c.r,c.t,c.e?(T-c.s)/(c.e-c.s):1);else setCast(a.c,'',com?(i?'Waiting':'Moving'):i||dr?'Drinking':T>=12.05?'In position':'Moving','',0);setBar(a.b,c?keyOf(c):null,lc?(T-lc.s)/1.5:null);a.m.querySelector('.b i').style.width=(m*100)+'%';});
+  A.forEach((a,i)=>{if(c)setCast(a.c,c.sp,SPN[c.sp]+' R'+c.r,c.t,c.e?(T-c.s)/(c.e-c.s):1);else setCast(a.c,'',com?(i?'Waiting':'Moving'):i||dr?'Drinking':T>=12.05?'In position':'Moving','',0);setBar(a.b,c?keyOf(c):null,lc?(T-lc.s)/GCDS:null);a.m.querySelector('.b i').style.width=(m*100)+'%';});
   const wz=walk(T)[1],mz=-12+rz(T);setT(A[0].m.querySelector('.l span:last-child'),Math.round(m*100)+'%'+(com?'':wz<=mz?', ahead of the melee':', '+Math.round((wz-mz)*YD)+' yd behind'));setT(A[1].m.querySelector('.l span:last-child'),Math.round(m*100)+'%'+(com?'':', '+Math.round((-4.5-mz)*YD)+' yd behind'));
   setT($('mw-s'),T>=4.6&&T<12.05?(dr?`Tick in ${(CYC-f).toFixed(1)} s: release W, press Drink`:age<.5?'Tick! Move again right away':'Mana walking with the raid'):(CAPS.filter(x=>x[1]&&T>=x[0]).pop()||CAPS[0])[1]);
   p.bar();st.draw(T);}};
